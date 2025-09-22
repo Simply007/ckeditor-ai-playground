@@ -294,6 +294,7 @@ ClassicEditor.create(
 			]
 		},
 		uploadcare: {
+			// more information in https://ckeditor.com/docs/ckeditor5/latest/features/file-management/uploadcare.html
 			pubkey: UPLOADCARE_PUBKEY,
 			// allowExternalImagesEditing: [ /^data:/, 'origin' ],
 			uploader: {
