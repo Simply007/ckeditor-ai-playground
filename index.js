@@ -87,7 +87,8 @@ import {
 	TextPartLanguage,
 	TextTransformation,
 	TodoList,
-	Underline
+	Underline,
+	Plugin
 } from 'ckeditor5';
 
 import {
@@ -112,6 +113,20 @@ import premiumStylesheets from 'ckeditor5-premium-features/ckeditor5-premium-fea
 
 const exportHorizontalSpace = '10mm';
 const exportVerticalSpace = '12mm';
+
+class UsersIntegration extends Plugin {
+	static get requires() {
+		return [ 'Users' ];
+	}
+
+	init() {
+		const users = this.editor.plugins.get( 'Users' );
+
+		// Just add a minimal dummy user
+		users.addUser( { id: 'user-1', name: 'John Doe' } );
+		users.defineMe( 'user-1' );
+	}
+}
 
 ClassicEditor.create(
 	document.querySelector('#cke5-uploadcare-demo'),
@@ -174,7 +189,7 @@ ClassicEditor.create(
 			TextTransformation,
 			TodoList,
 			Underline,
-			AIChat, AIQuickActions, AIActions, AIReviewMode, AIBalloon, TrackChanges, Comments,
+			AIChat, AIQuickActions, AIActions, AIReviewMode, AIBalloon, TrackChanges, Comments, UsersIntegration,
 			// Include premium features only if the license key is not GPL.
 			...(LICENSE_KEY !== 'GPL' ? [
 				ExportPdf,
