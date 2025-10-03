@@ -11,6 +11,10 @@ if (LICENSE_KEY === 'GPL') {
 	alert('Premium features are disabled, because they require a commercial license key. Check the index.js file for more information.');
 }
 
+const CLOUD_SERVICES_TOKEN_URL = import.meta.env.VITE_CLOUD_SERVICES_TOKEN_URL;
+const CLOUD_SERVICES_WEBSOCKET_URL = import.meta.env.VITE_CLOUD_SERVICES_WEBSOCKET_URL;
+
+
 /**
  * WProofreader plugin require a license key to work properly.
  *
@@ -94,7 +98,8 @@ import {
 	SlashCommand,
 	Uploadcare,
 	UploadcareImageEdit,
-	SourceEditingEnhanced
+	SourceEditingEnhanced,
+	AIChat, AIQuickActions, AIActions, AIReviewMode, AIBalloon, TrackChanges, Comments
 } from 'ckeditor5-premium-features';
 
 import { WProofreader } from '@webspellchecker/wproofreader-ckeditor5';
@@ -169,7 +174,7 @@ ClassicEditor.create(
 			TextTransformation,
 			TodoList,
 			Underline,
-
+			AIChat, AIQuickActions, AIActions, AIReviewMode, AIBalloon, TrackChanges, Comments,
 			// Include premium features only if the license key is not GPL.
 			...(LICENSE_KEY !== 'GPL' ? [
 				ExportPdf,
@@ -316,6 +321,22 @@ ClassicEditor.create(
 			lang: 'auto',
 			srcUrl:
 				'https://svc.webspellchecker.net/spellcheck31/wscbundle/wscbundle.js'
+		},
+		collaboration: {
+			channelId: "TestId1234567890" // This is just a dummy value. Replace it with your own channel ID for real-time collaboration.
+		},
+		cloudServices: {
+			tokenUrl: CLOUD_SERVICES_TOKEN_URL,
+			webSocketUrl: CLOUD_SERVICES_WEBSOCKET_URL
+		},
+		// Main feature configuration.
+		ai: {
+			// Mandatory UI configuration.
+			container: {
+				type: 'sidebar',
+				element: document.getElementById('ai-sidebar')
+			},
+			// Other AI config...
 		}
 	}
 )
