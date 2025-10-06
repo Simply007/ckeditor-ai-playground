@@ -462,6 +462,38 @@ html {
   order: 2;
 }
 
+.ai-container[data-dock-state="docked-bottom"] {
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  top: auto !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 400px !important;
+  min-height: 300px !important;
+  max-height: 50vh !important;
+  border-radius: 0;
+  transform: translateY(0) !important;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.1);
+  border-top: 1px solid #e0e0e0;
+  border-bottom: none;
+  cursor: default;
+}
+
+.ai-container[data-dock-state="docked-bottom"] .ai-container-header {
+  border-radius: 0;
+  cursor: default;
+}
+
+.ai-container[data-dock-state="docked-bottom"] .ai-resize-handle {
+  display: none;
+}
+
+.main-container[data-ai-docked="docked-bottom"] {
+  margin-bottom: 400px;
+  transition: margin 0.3s ease;
+}
+
 /* Dock Zone Indicators */
 .dock-zone {
   position: fixed;
@@ -484,6 +516,15 @@ html {
 .dock-zone-right {
   right: 0;
   border-left: 3px solid rgba(102, 126, 234, 0.5);
+}
+
+.dock-zone-bottom {
+  left: 0;
+  top: auto;
+  bottom: 0;
+  width: 100vw;
+  height: 100px;
+  border-top: 3px solid rgba(102, 126, 234, 0.5);
 }
 
 .dock-zone.active {

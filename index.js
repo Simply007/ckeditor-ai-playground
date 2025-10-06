@@ -316,7 +316,7 @@ let xOffset = 0;
 let yOffset = 0;
 let containerWidth = 700;
 let containerHeight = 600;
-let dockState = 'floating'; // 'floating', 'docked-left', 'docked-right'
+let dockState = 'floating'; // 'floating', 'docked-left', 'docked-right', 'docked-bottom'
 let lastFloatingPosition = { x: 0, y: 0 };
 const DOCK_THRESHOLD = 80; // pixels from edge to trigger dock
 let hasBeenOpenedBefore = false;
@@ -485,6 +485,7 @@ function drag(e) {
 		const aiContainer = document.getElementById('ai-container');
 		const dockZoneLeft = document.getElementById('dock-zone-left');
 		const dockZoneRight = document.getElementById('dock-zone-right');
+		const dockZoneBottom = document.getElementById('dock-zone-bottom');
 
 		let clientX, clientY;
 		if (e.type === 'touchmove') {
@@ -523,12 +524,19 @@ function drag(e) {
 		if (clientX < DOCK_THRESHOLD) {
 			dockZoneLeft.classList.add('active');
 			dockZoneRight.classList.remove('active');
+			dockZoneBottom.classList.remove('active');
 		} else if (clientX > window.innerWidth - DOCK_THRESHOLD) {
 			dockZoneRight.classList.add('active');
 			dockZoneLeft.classList.remove('active');
+			dockZoneBottom.classList.remove('active');
+		} else if (clientY > window.innerHeight - DOCK_THRESHOLD) {
+			dockZoneBottom.classList.add('active');
+			dockZoneLeft.classList.remove('active');
+			dockZoneRight.classList.remove('active');
 		} else {
 			dockZoneLeft.classList.remove('active');
 			dockZoneRight.classList.remove('active');
+			dockZoneBottom.classList.remove('active');
 		}
 	}
 }
@@ -538,12 +546,15 @@ function dragEnd(e) {
 		const aiContainer = document.getElementById('ai-container');
 		const dockZoneLeft = document.getElementById('dock-zone-left');
 		const dockZoneRight = document.getElementById('dock-zone-right');
+		const dockZoneBottom = document.getElementById('dock-zone-bottom');
 
-		let clientX;
+		let clientX, clientY;
 		if (e.type === 'touchend' && e.changedTouches) {
 			clientX = e.changedTouches[0].clientX;
+			clientY = e.changedTouches[0].clientY;
 		} else {
 			clientX = e.clientX;
+			clientY = e.clientY;
 		}
 
 		initialX = currentX;
@@ -557,6 +568,8 @@ function dragEnd(e) {
 			dockContainer('docked-left');
 		} else if (clientX > window.innerWidth - DOCK_THRESHOLD) {
 			dockContainer('docked-right');
+		} else if (clientY > window.innerHeight - DOCK_THRESHOLD) {
+			dockContainer('docked-bottom');
 		} else {
 			// Restore transition for animations
 			setTimeout(() => {
@@ -570,6 +583,7 @@ function dragEnd(e) {
 		// Hide dock zones
 		dockZoneLeft.classList.remove('active');
 		dockZoneRight.classList.remove('active');
+		dockZoneBottom.classList.remove('active');
 	}
 }
 
