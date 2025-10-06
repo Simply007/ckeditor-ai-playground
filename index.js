@@ -303,6 +303,8 @@ function initDocumentManagement() {
 
 const AI_POSITION_KEY = 'ai_container_position';
 const AI_SIZE_KEY = 'ai_container_size';
+const AI_DOCK_STATE_KEY = 'ai_dock_state';
+const AI_FIRST_OPEN_KEY = 'ai_first_open_done';
 let aiContainerVisible = false;
 let isDragging = false;
 let isResizing = false;
@@ -314,18 +316,32 @@ let xOffset = 0;
 let yOffset = 0;
 let containerWidth = 700;
 let containerHeight = 600;
+let dockState = 'floating'; // 'floating', 'docked-left', 'docked-right'
+let lastFloatingPosition = { x: 0, y: 0 };
+const DOCK_THRESHOLD = 80; // pixels from edge to trigger dock
+let hasBeenOpenedBefore = false;
 
 // Initialize AI container toggle and drag functionality
 function initAIContainer() {
 	const aiContainer = document.getElementById('ai-container');
 	const aiToggleBtn = document.getElementById('ai-toggle-btn');
 	const aiCloseBtn = document.getElementById('ai-close-btn');
+	const aiUndockBtn = document.getElementById('ai-undock-btn');
 	const aiHeader = document.getElementById('ai-container-header');
 	const aiResizeHandle = document.getElementById('ai-resize-handle');
 
-	// Load saved position and size
-	loadAIPosition();
+	// Check if opened before
+	hasBeenOpenedBefore = localStorage.getItem(AI_FIRST_OPEN_KEY) === 'true';
+
+	// Load saved position, size, and dock state (but don't show container)
 	loadAISize();
+	loadDockState();
+	loadAIPosition(); // Validates and loads position if available
+
+	// Ensure container starts hidden
+	aiContainer.classList.remove('visible');
+	aiToggleBtn.classList.remove('hidden');
+	aiContainerVisible = false;
 
 	// Toggle button click handler
 	aiToggleBtn.addEventListener('click', () => {
@@ -337,13 +353,18 @@ function initAIContainer() {
 		hideAIContainer();
 	});
 
-	// Drag functionality
-	aiHeader.addEventListener('mousedown', dragStart);
+	// Undock button click handler
+	aiUndockBtn.addEventListener('click', () => {
+		undockContainer();
+	});
+
+	// Drag functionality - drag from anywhere in container
+	aiContainer.addEventListener('mousedown', dragStart);
 	document.addEventListener('mousemove', drag);
 	document.addEventListener('mouseup', dragEnd);
 
 	// Touch events for mobile
-	aiHeader.addEventListener('touchstart', dragStart);
+	aiContainer.addEventListener('touchstart', dragStart);
 	document.addEventListener('touchmove', drag);
 	document.addEventListener('touchend', dragEnd);
 
@@ -362,9 +383,50 @@ function showAIContainer() {
 	const aiContainer = document.getElementById('ai-container');
 	const aiToggleBtn = document.getElementById('ai-toggle-btn');
 
+	// If first time opening and in floating state, center it at bottom
+	if (!hasBeenOpenedBefore && dockState === 'floating') {
+		centerContainerAtBottom();
+		hasBeenOpenedBefore = true;
+		localStorage.setItem(AI_FIRST_OPEN_KEY, 'true');
+	}
+
 	aiContainer.classList.add('visible');
 	aiToggleBtn.classList.add('hidden');
 	aiContainerVisible = true;
+}
+
+function centerContainerAtBottom() {
+	const aiContainer = document.getElementById('ai-container');
+	const containerWidth = aiContainer.offsetWidth;
+	const containerHeight = aiContainer.offsetHeight;
+
+	// Calculate horizontal center
+	xOffset = (window.innerWidth - containerWidth) / 2;
+
+	// Calculate vertical position - ensure it fits in viewport
+	const bottomMargin = 24; // 1.5rem = 24px
+	const topMargin = 24; // minimum top margin
+	const availableHeight = window.innerHeight - topMargin - bottomMargin;
+
+	if (containerHeight <= availableHeight) {
+		// Container fits with margins - position at bottom
+		yOffset = window.innerHeight - containerHeight - bottomMargin;
+	} else {
+		// Container too tall - position from top with margin
+		yOffset = topMargin;
+	}
+
+	// Final bounds check
+	const headerHeight = 60;
+	const maxX = window.innerWidth - containerWidth;
+	const maxY = window.innerHeight - containerHeight;
+	const minY = -containerHeight + headerHeight; // Allow negative Y, keep header visible
+
+	xOffset = Math.max(0, Math.min(xOffset, maxX));
+	yOffset = Math.max(minY, Math.min(yOffset, maxY));
+
+	setTranslate(xOffset, yOffset, aiContainer);
+	saveAIPosition();
 }
 
 function hideAIContainer() {
@@ -382,6 +444,27 @@ function hideAIContainer() {
 function dragStart(e) {
 	const aiContainer = document.getElementById('ai-container');
 
+	// Don't drag if docked
+	if (dockState !== 'floating') {
+		return;
+	}
+
+	// Don't drag if clicking on buttons, resize handle, or interactive elements
+	if (e.target.closest('.ai-close-btn') ||
+	    e.target.closest('.ai-undock-btn') ||
+	    e.target.closest('#ai-resize-handle') ||
+	    e.target.closest('button') ||
+	    e.target.closest('input') ||
+	    e.target.closest('textarea') ||
+	    e.target.closest('select')) {
+		return;
+	}
+
+	// Check if click is within AI container
+	if (!e.target.closest('#ai-container')) {
+		return;
+	}
+
 	if (e.type === 'touchstart') {
 		initialX = e.touches[0].clientX - xOffset;
 		initialY = e.touches[0].clientY - yOffset;
@@ -390,11 +473,9 @@ function dragStart(e) {
 		initialY = e.clientY - yOffset;
 	}
 
-	if (e.target === document.getElementById('ai-container-header') ||
-	    e.target.closest('#ai-container-header')) {
-		isDragging = true;
-		aiContainer.style.transition = 'none';
-	}
+	isDragging = true;
+	aiContainer.classList.add('dragging');
+	aiContainer.style.transition = 'none';
 }
 
 function drag(e) {
@@ -402,45 +483,93 @@ function drag(e) {
 		e.preventDefault();
 
 		const aiContainer = document.getElementById('ai-container');
+		const dockZoneLeft = document.getElementById('dock-zone-left');
+		const dockZoneRight = document.getElementById('dock-zone-right');
 
+		let clientX, clientY;
 		if (e.type === 'touchmove') {
-			currentX = e.touches[0].clientX - initialX;
-			currentY = e.touches[0].clientY - initialY;
+			clientX = e.touches[0].clientX;
+			clientY = e.touches[0].clientY;
+			currentX = clientX - initialX;
+			currentY = clientY - initialY;
 		} else {
-			currentX = e.clientX - initialX;
-			currentY = e.clientY - initialY;
+			clientX = e.clientX;
+			clientY = e.clientY;
+			currentX = clientX - initialX;
+			currentY = clientY - initialY;
 		}
 
-		xOffset = currentX;
-		yOffset = currentY;
+		// Get container dimensions
+		const containerWidth = aiContainer.offsetWidth;
+		const containerHeight = aiContainer.offsetHeight;
 
-		// Calculate boundaries
-		const rect = aiContainer.getBoundingClientRect();
-		const maxX = window.innerWidth - rect.width;
-		const maxY = window.innerHeight - rect.height;
+		// Calculate boundaries with proper constraints
+		const headerHeight = 60; // Keep at least header visible when dragging up
+		const maxX = window.innerWidth - containerWidth;
+		const maxY = window.innerHeight - containerHeight;
+		const minX = 0;
+		const minY = -containerHeight + headerHeight; // Allow dragging above viewport, keep header visible
 
-		// Constrain within viewport
-		const constrainedX = Math.max(0, Math.min(currentX, maxX));
-		const constrainedY = Math.max(0, Math.min(currentY, maxY));
+		// Constrain within viewport boundaries
+		const constrainedX = Math.max(minX, Math.min(currentX, maxX));
+		const constrainedY = Math.max(minY, Math.min(currentY, maxY));
+
+		xOffset = constrainedX;
+		yOffset = constrainedY;
 
 		setTranslate(constrainedX, constrainedY, aiContainer);
+
+		// Check for dock zones
+		if (clientX < DOCK_THRESHOLD) {
+			dockZoneLeft.classList.add('active');
+			dockZoneRight.classList.remove('active');
+		} else if (clientX > window.innerWidth - DOCK_THRESHOLD) {
+			dockZoneRight.classList.add('active');
+			dockZoneLeft.classList.remove('active');
+		} else {
+			dockZoneLeft.classList.remove('active');
+			dockZoneRight.classList.remove('active');
+		}
 	}
 }
 
 function dragEnd(e) {
 	if (isDragging) {
 		const aiContainer = document.getElementById('ai-container');
+		const dockZoneLeft = document.getElementById('dock-zone-left');
+		const dockZoneRight = document.getElementById('dock-zone-right');
+
+		let clientX;
+		if (e.type === 'touchend' && e.changedTouches) {
+			clientX = e.changedTouches[0].clientX;
+		} else {
+			clientX = e.clientX;
+		}
+
 		initialX = currentX;
 		initialY = currentY;
 		isDragging = false;
 
-		// Restore transition for animations
-		setTimeout(() => {
-			aiContainer.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
-		}, 0);
+		aiContainer.classList.remove('dragging');
 
-		// Save position
-		saveAIPosition();
+		// Check if should dock
+		if (clientX < DOCK_THRESHOLD) {
+			dockContainer('docked-left');
+		} else if (clientX > window.innerWidth - DOCK_THRESHOLD) {
+			dockContainer('docked-right');
+		} else {
+			// Restore transition for animations
+			setTimeout(() => {
+				aiContainer.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+			}, 0);
+
+			// Save position
+			saveAIPosition();
+		}
+
+		// Hide dock zones
+		dockZoneLeft.classList.remove('active');
+		dockZoneRight.classList.remove('active');
 	}
 }
 
@@ -461,14 +590,31 @@ function loadAIPosition() {
 	const saved = localStorage.getItem(AI_POSITION_KEY);
 	if (saved) {
 		const position = JSON.parse(saved);
-		xOffset = position.x;
-		yOffset = position.y;
-		initialX = position.x;
-		initialY = position.y;
-
 		const aiContainer = document.getElementById('ai-container');
+
 		if (aiContainer) {
-			setTranslate(xOffset, yOffset, aiContainer);
+			// Validate position is within current viewport bounds
+			const containerWidth = aiContainer.offsetWidth || 700;
+			const containerHeight = aiContainer.offsetHeight || 600;
+			const headerHeight = 60;
+			const maxX = window.innerWidth - containerWidth;
+			const maxY = window.innerHeight - containerHeight;
+			const minY = -containerHeight + headerHeight; // Allow negative Y
+
+			// Check if saved position is valid
+			if (position.x >= 0 && position.x <= maxX &&
+			    position.y >= minY && position.y <= maxY) {
+				// Position is valid, use it
+				xOffset = position.x;
+				yOffset = position.y;
+				initialX = position.x;
+				initialY = position.y;
+				setTranslate(xOffset, yOffset, aiContainer);
+			} else {
+				// Position is invalid, will use center-bottom on first open
+				xOffset = 0;
+				yOffset = 0;
+			}
 		}
 	}
 }
@@ -514,7 +660,7 @@ function resize(e) {
 	}
 }
 
-function resizeEnd(e) {
+function resizeEnd() {
 	if (isResizing) {
 		const aiContainer = document.getElementById('ai-container');
 		isResizing = false;
@@ -550,6 +696,124 @@ function loadAISize() {
 		}
 	}
 }
+
+// --------- Dock/Undock State Management ------------------------------------------------------------------------
+
+function dockContainer(state) {
+	const aiContainer = document.getElementById('ai-container');
+	const aiUndockBtn = document.getElementById('ai-undock-btn');
+	const mainContainer = document.querySelector('.main-container');
+
+	// Save current floating position before docking
+	if (dockState === 'floating') {
+		lastFloatingPosition = { x: xOffset, y: yOffset };
+	}
+
+	dockState = state;
+	aiContainer.setAttribute('data-dock-state', state);
+	mainContainer.setAttribute('data-ai-docked', state);
+
+	// Show undock button
+	aiUndockBtn.style.display = 'flex';
+
+	// Restore transition
+	aiContainer.style.transition = 'all 0.3s ease';
+
+	// Save dock state
+	saveDockState();
+}
+
+function undockContainer() {
+	const aiContainer = document.getElementById('ai-container');
+	const aiUndockBtn = document.getElementById('ai-undock-btn');
+	const mainContainer = document.querySelector('.main-container');
+
+	dockState = 'floating';
+	aiContainer.setAttribute('data-dock-state', 'floating');
+	mainContainer.setAttribute('data-ai-docked', 'floating');
+
+	// Hide undock button
+	aiUndockBtn.style.display = 'none';
+
+	// Restore last floating position
+	xOffset = lastFloatingPosition.x;
+	yOffset = lastFloatingPosition.y;
+
+	// Validate boundaries before restoring position
+	const rect = aiContainer.getBoundingClientRect();
+	const headerHeight = 60;
+	const maxX = window.innerWidth - rect.width;
+	const maxY = window.innerHeight - rect.height;
+	const minY = -rect.height + headerHeight; // Allow negative Y
+	xOffset = Math.max(0, Math.min(xOffset, maxX));
+	yOffset = Math.max(minY, Math.min(yOffset, maxY));
+
+	setTranslate(xOffset, yOffset, aiContainer);
+
+	// Restore transition
+	aiContainer.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+
+	// Save state
+	saveDockState();
+	saveAIPosition();
+}
+
+function saveDockState() {
+	localStorage.setItem(AI_DOCK_STATE_KEY, JSON.stringify({
+		state: dockState,
+		lastFloatingPosition: lastFloatingPosition
+	}));
+}
+
+function loadDockState() {
+	const saved = localStorage.getItem(AI_DOCK_STATE_KEY);
+	if (saved) {
+		const data = JSON.parse(saved);
+		dockState = data.state || 'floating';
+		lastFloatingPosition = data.lastFloatingPosition || { x: 0, y: 0 };
+
+		const aiContainer = document.getElementById('ai-container');
+		const aiUndockBtn = document.getElementById('ai-undock-btn');
+		const mainContainer = document.querySelector('.main-container');
+
+		if (aiContainer) {
+			aiContainer.setAttribute('data-dock-state', dockState);
+			mainContainer.setAttribute('data-ai-docked', dockState);
+
+			if (dockState !== 'floating') {
+				aiUndockBtn.style.display = 'flex';
+			} else {
+				aiUndockBtn.style.display = 'none';
+			}
+		}
+	}
+}
+
+// --------- Window Resize Handler ------------------------------------------------------------------------
+
+function handleWindowResize() {
+	if (dockState === 'floating') {
+		const aiContainer = document.getElementById('ai-container');
+		const rect = aiContainer.getBoundingClientRect();
+		const headerHeight = 60;
+
+		// Recalculate boundaries
+		const maxX = window.innerWidth - rect.width;
+		const maxY = window.innerHeight - rect.height;
+		const minY = -rect.height + headerHeight; // Allow negative Y
+
+		// Constrain position if container is outside bounds
+		if (xOffset > maxX || yOffset > maxY || yOffset < minY) {
+			xOffset = Math.max(0, Math.min(xOffset, maxX));
+			yOffset = Math.max(minY, Math.min(yOffset, maxY));
+			setTranslate(xOffset, yOffset, aiContainer);
+			saveAIPosition();
+		}
+	}
+}
+
+// Add window resize listener
+window.addEventListener('resize', handleWindowResize);
 
 import {
 	ClassicEditor,

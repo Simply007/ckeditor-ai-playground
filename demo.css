@@ -279,6 +279,11 @@ html {
   pointer-events: none;
   transition: opacity 0.3s ease, transform 0.3s ease;
   resize: none;
+  cursor: move;
+}
+
+.ai-container * {
+  cursor: auto;
 }
 
 .ai-container.visible {
@@ -303,12 +308,24 @@ html {
   cursor: grabbing;
 }
 
+.ai-container.dragging {
+  cursor: grabbing !important;
+  opacity: 0.9;
+}
+
 .ai-container-title {
   font-weight: 600;
   font-size: 1rem;
 }
 
-.ai-close-btn {
+.ai-header-buttons {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.ai-close-btn,
+.ai-undock-btn {
   background: rgba(255, 255, 255, 0.2);
   color: white;
   border: none;
@@ -324,8 +341,13 @@ html {
   justify-content: center;
 }
 
-.ai-close-btn:hover {
+.ai-close-btn:hover,
+.ai-undock-btn:hover {
   background: rgba(255, 255, 255, 0.3);
+}
+
+.ai-undock-btn {
+  font-size: 1rem;
 }
 
 .ai-container-content {
@@ -374,6 +396,118 @@ html {
 
 .ai-resize-handle:hover::after {
   opacity: 1;
+}
+
+/* Docked States */
+.ai-container[data-dock-state="docked-left"] {
+  left: 0 !important;
+  bottom: 0 !important;
+  top: 80px !important;
+  width: 600px !important;
+  max-width: 40vw !important;
+  height: calc(100vh - 80px) !important;
+  max-height: calc(100vh - 80px) !important;
+  border-radius: 0;
+  transform: translateX(0) !important;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
+  border-right: 1px solid #e0e0e0;
+  border-left: none;
+  cursor: default;
+}
+
+.ai-container[data-dock-state="docked-right"] {
+  right: 0 !important;
+  left: auto !important;
+  bottom: 0 !important;
+  top: 80px !important;
+  width: 600px !important;
+  max-width: 40vw !important;
+  height: calc(100vh - 80px) !important;
+  max-height: calc(100vh - 80px) !important;
+  border-radius: 0;
+  transform: translateX(0) !important;
+  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.1);
+  border-left: 1px solid #e0e0e0;
+  border-right: none;
+  cursor: default;
+}
+
+.ai-container[data-dock-state="docked-left"] .ai-container-header,
+.ai-container[data-dock-state="docked-right"] .ai-container-header {
+  border-radius: 0;
+  cursor: default;
+}
+
+.ai-container[data-dock-state="docked-left"] .ai-resize-handle,
+.ai-container[data-dock-state="docked-right"] .ai-resize-handle {
+  display: none;
+}
+
+/* Layout adjustments when docked */
+.main-container[data-ai-docked="docked-left"] .content-area {
+  margin-left: 600px;
+  transition: margin 0.3s ease;
+}
+
+.main-container[data-ai-docked="docked-right"] .content-area {
+  margin-right: 600px;
+  transition: margin 0.3s ease;
+}
+
+.main-container[data-ai-docked="docked-right"] .document-sidebar {
+  order: 1;
+}
+
+.main-container[data-ai-docked="docked-right"] .content-area {
+  order: 2;
+}
+
+/* Dock Zone Indicators */
+.dock-zone {
+  position: fixed;
+  top: 0;
+  width: 100px;
+  height: 100vh;
+  background: rgba(102, 126, 234, 0.1);
+  border: 2px dashed rgba(102, 126, 234, 0.3);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+  z-index: 999;
+}
+
+.dock-zone-left {
+  left: 0;
+  border-right: 3px solid rgba(102, 126, 234, 0.5);
+}
+
+.dock-zone-right {
+  right: 0;
+  border-left: 3px solid rgba(102, 126, 234, 0.5);
+}
+
+.dock-zone.active {
+  opacity: 1;
+  background: rgba(102, 126, 234, 0.2);
+}
+
+/* Backdrop for docked state */
+.ai-dock-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.3);
+  z-index: 999;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.ai-dock-backdrop.visible {
+  opacity: 1;
+  pointer-events: all;
 }
 
 /* Responsive adjustments */

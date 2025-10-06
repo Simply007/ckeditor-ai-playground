@@ -45,16 +45,23 @@ For licensing, see LICENSE.md or http://ckeditor.com/license
 			</button>
 
 			<!-- AI Assistant (Bottom-Left) -->
-			<div class="ai-container" id="ai-container">
+			<div class="ai-container" id="ai-container" data-dock-state="floating">
 				<div class="ai-resize-handle" id="ai-resize-handle"></div>
 				<div class="ai-container-header" id="ai-container-header">
 					<span class="ai-container-title">✨ AI Assistant</span>
-					<button class="ai-close-btn" id="ai-close-btn" title="Close">×</button>
+					<div class="ai-header-buttons">
+						<button class="ai-undock-btn" id="ai-undock-btn" title="Undock" style="display: none;">⬌</button>
+						<button class="ai-close-btn" id="ai-close-btn" title="Close">×</button>
+					</div>
 				</div>
 				<div class="ai-container-content">
 					<div id="ai-sidebar"></div>
 				</div>
 			</div>
+
+			<!-- Dock Zone Indicators -->
+			<div class="dock-zone dock-zone-left" id="dock-zone-left"></div>
+			<div class="dock-zone dock-zone-right" id="dock-zone-right"></div>
 		</div>
 	</div>
 
