@@ -255,11 +255,11 @@ html {
   }
 }
 
-/* AI Container (Bottom-Left) */
+/* AI Container - anchored at top-left; JS positions it via translate(x, y) in viewport coordinates */
 .ai-container {
   position: fixed;
-  bottom: 1.5rem;
-  left: 1.5rem;
+  top: 0;
+  left: 0;
   width: 700px;
   min-width: 450px;
   max-width: min(90vw, 1200px);
@@ -583,9 +583,6 @@ html {
   .ai-container {
     width: calc(100% - 2rem);
     height: calc(100vh - 10rem);
-    bottom: 1rem;
-    left: 1rem;
-    right: 1rem;
   }
 
   .ai-toggle-button {

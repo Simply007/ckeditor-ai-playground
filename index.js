@@ -320,6 +320,28 @@ let dockState = 'floating'; // 'floating', 'docked-left', 'docked-right', 'docke
 let lastFloatingPosition = { x: 0, y: 0 };
 const DOCK_THRESHOLD = 80; // pixels from edge to trigger dock
 let hasBeenOpenedBefore = false;
+let hasValidSavedPosition = false;
+const VIEWPORT_MARGIN = 8; // minimal gap between the floating container and the window edge
+
+// Clamp a floating container position so the whole container stays inside the viewport.
+// The container is anchored at top: 0 / left: 0, so (x, y) are plain viewport coordinates.
+// If the container is larger than the viewport, its top-left corner (and thus the header) wins.
+function clampToViewport(x, y, width, height) {
+	const maxX = Math.max(VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN);
+	const maxY = Math.max(VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN);
+
+	return {
+		x: Math.min(Math.max(x, VIEWPORT_MARGIN), maxX),
+		y: Math.min(Math.max(y, VIEWPORT_MARGIN), maxY)
+	};
+}
+
+function applyClampedPosition(aiContainer) {
+	const { x, y } = clampToViewport(xOffset, yOffset, aiContainer.offsetWidth, aiContainer.offsetHeight);
+	xOffset = x;
+	yOffset = y;
+	setTranslate(xOffset, yOffset, aiContainer);
+}
 
 // Initialize AI container toggle and drag functionality
 function initAIContainer() {
@@ -384,10 +406,16 @@ function showAIContainer() {
 	const aiToggleBtn = document.getElementById('ai-toggle-btn');
 
 	// If first time opening and in floating state, center it at bottom
-	if (!hasBeenOpenedBefore && dockState === 'floating') {
-		centerContainerAtBottom();
-		hasBeenOpenedBefore = true;
-		localStorage.setItem(AI_FIRST_OPEN_KEY, 'true');
+	if (dockState === 'floating') {
+		if (!hasBeenOpenedBefore || !hasValidSavedPosition) {
+			centerContainerAtBottom();
+			hasBeenOpenedBefore = true;
+			hasValidSavedPosition = true;
+			localStorage.setItem(AI_FIRST_OPEN_KEY, 'true');
+		} else {
+			// Window may have been resized while the container was hidden
+			applyClampedPosition(aiContainer);
+		}
 	}
 
 	aiContainer.classList.add('visible');
@@ -397,35 +425,12 @@ function showAIContainer() {
 
 function centerContainerAtBottom() {
 	const aiContainer = document.getElementById('ai-container');
-	const containerWidth = aiContainer.offsetWidth;
-	const containerHeight = aiContainer.offsetHeight;
+	const bottomMargin = 24; // 1.5rem
 
-	// Calculate horizontal center
-	xOffset = (window.innerWidth - containerWidth) / 2;
+	xOffset = (window.innerWidth - aiContainer.offsetWidth) / 2;
+	yOffset = window.innerHeight - aiContainer.offsetHeight - bottomMargin;
 
-	// Calculate vertical position - ensure it fits in viewport
-	const bottomMargin = 24; // 1.5rem = 24px
-	const topMargin = 24; // minimum top margin
-	const availableHeight = window.innerHeight - topMargin - bottomMargin;
-
-	if (containerHeight <= availableHeight) {
-		// Container fits with margins - position at bottom
-		yOffset = window.innerHeight - containerHeight - bottomMargin;
-	} else {
-		// Container too tall - position from top with margin
-		yOffset = topMargin;
-	}
-
-	// Final bounds check
-	const headerHeight = 60;
-	const maxX = window.innerWidth - containerWidth;
-	const maxY = window.innerHeight - containerHeight;
-	const minY = -containerHeight + headerHeight; // Allow negative Y, keep header visible
-
-	xOffset = Math.max(0, Math.min(xOffset, maxX));
-	yOffset = Math.max(minY, Math.min(yOffset, maxY));
-
-	setTranslate(xOffset, yOffset, aiContainer);
+	applyClampedPosition(aiContainer);
 	saveAIPosition();
 }
 
@@ -500,25 +505,10 @@ function drag(e) {
 			currentY = clientY - initialY;
 		}
 
-		// Get container dimensions
-		const containerWidth = aiContainer.offsetWidth;
-		const containerHeight = aiContainer.offsetHeight;
-
-		// Calculate boundaries with proper constraints
-		const headerHeight = 60; // Keep at least header visible when dragging up
-		const maxX = window.innerWidth - containerWidth;
-		const maxY = window.innerHeight - containerHeight;
-		const minX = 0;
-		const minY = -containerHeight + headerHeight; // Allow dragging above viewport, keep header visible
-
-		// Constrain within viewport boundaries
-		const constrainedX = Math.max(minX, Math.min(currentX, maxX));
-		const constrainedY = Math.max(minY, Math.min(currentY, maxY));
-
-		xOffset = constrainedX;
-		yOffset = constrainedY;
-
-		setTranslate(constrainedX, constrainedY, aiContainer);
+		// Keep the whole container inside the viewport
+		xOffset = currentX;
+		yOffset = currentY;
+		applyClampedPosition(aiContainer);
 
 		// Check for dock zones
 		if (clientX < DOCK_THRESHOLD) {
@@ -602,35 +592,27 @@ function saveAIPosition() {
 
 function loadAIPosition() {
 	const saved = localStorage.getItem(AI_POSITION_KEY);
-	if (saved) {
-		const position = JSON.parse(saved);
-		const aiContainer = document.getElementById('ai-container');
+	const aiContainer = document.getElementById('ai-container');
 
-		if (aiContainer) {
-			// Validate position is within current viewport bounds
-			const containerWidth = aiContainer.offsetWidth || 700;
-			const containerHeight = aiContainer.offsetHeight || 600;
-			const headerHeight = 60;
-			const maxX = window.innerWidth - containerWidth;
-			const maxY = window.innerHeight - containerHeight;
-			const minY = -containerHeight + headerHeight; // Allow negative Y
-
-			// Check if saved position is valid
-			if (position.x >= 0 && position.x <= maxX &&
-			    position.y >= minY && position.y <= maxY) {
-				// Position is valid, use it
-				xOffset = position.x;
-				yOffset = position.y;
-				initialX = position.x;
-				initialY = position.y;
-				setTranslate(xOffset, yOffset, aiContainer);
-			} else {
-				// Position is invalid, will use center-bottom on first open
-				xOffset = 0;
-				yOffset = 0;
-			}
-		}
+	if (!saved || !aiContainer) {
+		return;
 	}
+
+	let position;
+	try {
+		position = JSON.parse(saved);
+	} catch {
+		return;
+	}
+
+	if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y)) {
+		return;
+	}
+
+	xOffset = position.x;
+	yOffset = position.y;
+	applyClampedPosition(aiContainer);
+	hasValidSavedPosition = true;
 }
 
 // --------- AI Container Resize System ------------------------------------------------------------------------
@@ -665,8 +647,9 @@ function resize(e) {
 
 		// Apply constraints
 		const minWidth = 450;
-		const maxWidth = Math.min(window.innerWidth * 0.9, 1200);
+		const maxWidth = Math.min(window.innerWidth * 0.9, 1200, window.innerWidth - rect.left - VIEWPORT_MARGIN);
 		newWidth = Math.max(minWidth, Math.min(newWidth, maxWidth));
+		newWidth = Math.min(newWidth, window.innerWidth - 2 * VIEWPORT_MARGIN);
 
 		// Apply new width
 		containerWidth = newWidth;
@@ -754,15 +737,15 @@ function undockContainer() {
 	yOffset = lastFloatingPosition.y;
 
 	// Validate boundaries before restoring position
-	const rect = aiContainer.getBoundingClientRect();
-	const headerHeight = 60;
-	const maxX = window.innerWidth - rect.width;
-	const maxY = window.innerHeight - rect.height;
-	const minY = -rect.height + headerHeight; // Allow negative Y
-	xOffset = Math.max(0, Math.min(xOffset, maxX));
-	yOffset = Math.max(minY, Math.min(yOffset, maxY));
+	applyClampedPosition(aiContainer);
 
-	setTranslate(xOffset, yOffset, aiContainer);
+	// The size animates back from the docked dimensions - re-check once it settles
+	setTimeout(() => {
+		if (dockState === 'floating') {
+			applyClampedPosition(aiContainer);
+			saveAIPosition();
+		}
+	}, 350);
 
 	// Restore transition
 	aiContainer.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
@@ -808,21 +791,8 @@ function loadDockState() {
 function handleWindowResize() {
 	if (dockState === 'floating') {
 		const aiContainer = document.getElementById('ai-container');
-		const rect = aiContainer.getBoundingClientRect();
-		const headerHeight = 60;
-
-		// Recalculate boundaries
-		const maxX = window.innerWidth - rect.width;
-		const maxY = window.innerHeight - rect.height;
-		const minY = -rect.height + headerHeight; // Allow negative Y
-
-		// Constrain position if container is outside bounds
-		if (xOffset > maxX || yOffset > maxY || yOffset < minY) {
-			xOffset = Math.max(0, Math.min(xOffset, maxX));
-			yOffset = Math.max(minY, Math.min(yOffset, maxY));
-			setTranslate(xOffset, yOffset, aiContainer);
-			saveAIPosition();
-		}
+		applyClampedPosition(aiContainer);
+		saveAIPosition();
 	}
 }
 
